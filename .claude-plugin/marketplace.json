@@ -1,0 +1,17 @@
+{
+  "name": "bacco",
+  "owner": {
+    "name": "Giacomo Mazza"
+  },
+  "metadata": {
+    "description": "BACCO: evidence-first restaurant research for Claude"
+  },
+  "plugins": [
+    {
+      "name": "bacco",
+      "source": "./",
+      "description": "Evidence-first restaurant research: wide Google Maps discovery, offline triage, dish-filtered review verification. 100% free tools.",
+      "version": "0.2.0"
+    }
+  ]
+}

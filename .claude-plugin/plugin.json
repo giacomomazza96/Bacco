@@ -2,9 +2,17 @@
   "name": "bacco",
   "version": "0.2.0",
   "description": "Evidence-first restaurant research: wide Google Maps discovery, offline triage, dish-filtered review verification. 100% free tools.",
-  "author": { "name": "Giacomo Mazza" },
+  "author": {
+    "name": "Giacomo Mazza"
+  },
   "homepage": "https://github.com/giacomomazza96/Bacco",
   "repository": "https://github.com/giacomomazza96/Bacco",
   "license": "MIT",
-  "keywords": ["restaurants", "research", "google-maps", "evidence"]
+  "keywords": [
+    "restaurants",
+    "research",
+    "google-maps",
+    "evidence"
+  ],
+  "icon": ".claude-plugin/icon.png"
 }
