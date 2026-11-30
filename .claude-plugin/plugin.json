@@ -1,7 +1,7 @@
 {
   "name": "bacco",
-  "version": "0.2.0",
-  "description": "Evidence-first restaurant research: wide Google Maps discovery, offline triage, dish-filtered review verification. 100% free tools.",
+  "version": "0.3.0",
+  "description": "Evidence-first restaurant research for any dish or cuisine: Google Maps discovery, offline triage on foot or by car, review-topic verification. 100% free tools.",
   "author": {
     "name": "Giacomo Mazza"
   },

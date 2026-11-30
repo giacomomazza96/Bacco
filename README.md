@@ -23,10 +23,15 @@ Then ask for a dish and a place, or run `/bacco`. Direct Google Maps reading nee
 
 ## How it works
 
-1. **Wide discovery** — 3–4 Maps searches with compact in-page extraction ([scripts/bacco.js](skills/bacco/scripts/bacco.js)) until ≥40 places in range.
-2. **Offline triage** — the bundled CLI ranks rows by estimated walk time and review-count-adjusted rating, boosting press-cited places.
-3. **Narrow verification** — dish-filtered recent and lowest-rated reviews for the top 10, walking time and Tripadvisor for the final 3, official menu price for the winner.
-4. **Ledger check** — every fact cites a source; the CLI rejects unsourced ratings, invented availability and unsupported scores before the report.
+Works for any dish or cuisine: a profile per food type (kebab, pasta, carne, dolci, pizza, pesce, sushi, generic) sets synonyms, relevant Maps categories and review keywords ([profiles.json](skills/bacco/references/profiles.json)).
+
+1. **Wide discovery** — a few Maps searches with in-page filtering ([scripts/bacco.js](skills/bacco/scripts/bacco.js)): only places relevant to the dish are kept, closed ones are dropped early.
+2. **Offline triage** — the bundled CLI ranks places by estimated walking or driving time and review-count-adjusted rating, press-cited places first.
+3. **Narrow verification** — for the top 10: the full star histogram, Maps review topics with mention counts for the dish (e.g. "tiramisù classico · 186"), the visible recent reviews; travel time and Tripadvisor for the finalists; official menu price for the winner.
+4. **Ledger check** — a short text spec becomes a source-linked ledger; the CLI rejects unsourced ratings, invented availability and unsupported scores before the report.
+5. **Backtest** — `bacco backtest` replays saved discovery files offline to tune triage without new browsing.
+
+Signed out, Google Maps shows only ~5 reviews per place and gates review search/sorting behind sign-in; BACCO never signs in and leans on topic counts and the histogram instead.
 
 Read-only throughout: it never books, logs in, accepts cookies or posts.
 
@@ -41,7 +46,7 @@ python3 -m unittest discover -s tests -v
 
 All example restaurants, evidence and URLs are fictional and labeled DEMO. Optionally `pip install -e .` for a `bacco` command.
 
-**Status: early prototype (v0.2), not independently evaluated.** The CLI itself makes no network calls; browsing is done by the agent's own tools. No Google Maps API, booking service, LLM connection or automatic learning is bundled. See [scope and limitations](docs/method.md) · [Agent instructions](AGENTS.md) · [Data format](docs/data-format.md).
+**Status: early prototype (v0.3), not independently evaluated.** The CLI itself makes no network calls; browsing is done by the agent's own tools. No Google Maps API, booking service, LLM connection or automatic learning is bundled. See [scope and limitations](docs/method.md) · [Agent instructions](AGENTS.md) · [Data format](docs/data-format.md).
 
 ## Use with any AI agent
 
@@ -57,7 +62,7 @@ The model, browsing tools and their costs are separate from this project. Withou
 
 - A documented two-stage discovery/shortlist research method.
 - Claude Code and generic agent instructions.
-- An executable local CLI: `init`, `plan`, `check`, `report`, `triage`.
+- An executable local CLI: `profile`, `triage`, `ledger`, `check`, `report`, `backtest`, `plan`, `init`.
 - Claim/source reference checks, timezone-aware timestamps, unknown-data handling and transparent subjective scoring.
 - Hard constraints, duplicate warnings/errors, Maps access disclosure, and a synthetic test suite.
 - Zero-cost browser research protocol: Google Maps first, TheFork and Tripadvisor cross-checks, with per-platform review coverage and paraphrased review samples checked by the CLI ([protocol](docs/browser-research.md)).

@@ -1,11 +1,11 @@
 """Local research planning, evidence auditing, and transparent comparison reports."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
 from pathlib import Path
 import sys
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
 WEIGHTS = {"quality": .30, "reviews": .20, "value": .20,
            "fit": .15, "character": .10, "logistics": .05}
@@ -454,9 +454,57 @@ def discovery_plan(data):
               "Verificare menu, prezzi, orari della data richiesta e vincoli prima del confronto."]
     return "\n".join(lines)+"\n"
 
-WALK_FACTORS, WALK_KMH = (1.3, 1.9), 4.8  # detour range over straight line (calibrated on Rome, river crossings ~1.9)
-PRIOR_RATING, PRIOR_WEIGHT = 4.4, 300   # Bayesian shrinkage: few reviews pull towards the prior
+# Travel modes: (km/h, detour range over the straight line). Calibrated on Rome, Nov 2026:
+# walk 1.3-1.9 (river crossings); car 1.3-1.7 at ~20 km/h city average (Maps: 2.2 km -> 7 min, 10 km -> 32 min).
+MODES = {"walk": (4.8, (1.3, 1.9)), "car": (20.0, (1.3, 1.7))}
+PRIOR_RATING, PRIOR_WEIGHT = 4.4, 600   # Bayesian shrinkage; 600 won the Nov 2026 backtest (kebab + carbonara)
 MASS_REVIEWS = 15000                # very high volume: tourist magnet, popularity is not quality
+PROFILES_PATH = Path(__file__).resolve().parents[2] / "references" / "profiles.json"
+
+def load_profiles():
+    try:
+        data = json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
+    except OSError:
+        data = {}
+    data.pop("_doc", None)
+    data.setdefault("generic", {"dishes": [], "synonyms": [], "keep": [], "exclude": [], "kw": {}})
+    return data
+
+def resolve_profile(dish, name=None):
+    """Return (profile name, profile dict) for a dish such as 'carbonara' or 'tiramisù'."""
+    profiles, d = load_profiles(), dish.casefold().strip()
+    if name:
+        if name not in profiles:
+            raise ValueError(f"unknown profile {name}; available: {', '.join(sorted(profiles))}")
+        return name, profiles[name]
+    if d in profiles:
+        return d, profiles[d]
+    for key, prof in profiles.items():
+        if any(d == x.casefold() or x.casefold() in d.split() for x in prof.get("dishes", [])):
+            return key, prof
+    return "generic", profiles["generic"]
+
+def plain(text):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+def dish_terms(dish, prof):
+    """Words that count as 'this dish' in cards and reviews. Profile synonyms apply only when
+    the dish is one of them (kebab -> shawarma, döner); a specific dish keeps its own spelling
+    variants (tiramisù -> tiramisu) so that a generic word like 'dolci' does not match everything."""
+    d = dish.casefold().strip()
+    syn = prof.get("synonyms", [])
+    terms = list(syn) if any(d == s.casefold() or d == plain(s.casefold()) for s in syn) else []
+    terms += [plain(dish)]
+    out = []
+    for s in terms:
+        if s.casefold() != d and s.casefold() not in (x.casefold() for x in out):
+            out.append(s)
+    return out
+
+def profile_js(dish, prof):
+    syn = dish_terms(dish, prof)
+    return "B.use(" + json.dumps({"dish": dish, "synonyms": syn, "keep": prof.get("keep", []), "kw": prof.get("kw", {})}, ensure_ascii=False) + ")"
 
 def haversine_km(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (*a, *b))
@@ -464,7 +512,7 @@ def haversine_km(a, b):
     return 12742 * math.asin(math.sqrt(h))
 
 def parse_rows(text):
-    """Parse B.list rows: name|rating|reviews|price|lat|lng|category|dishInCard|idTail."""
+    """Parse B.dump rows: name|rating|reviews|price|lat|lng|category|dishInCard|idTail[|closed]."""
     seen, out = set(), []
     for line in text.splitlines():
         f = [x.strip() for x in line.split("|")]
@@ -473,7 +521,8 @@ def parse_rows(text):
         name, rating, count, price, lat, lng, cat, dish, idt = f[:9]
         try:
             row = {"name": name, "rating": float(rating), "count": int(count), "price": price,
-                   "pos": (float(lat), float(lng)), "cat": cat, "dish": dish == "1", "id": idt}
+                   "pos": (float(lat), float(lng)), "cat": cat, "dish": dish == "1", "id": idt,
+                   "closed": len(f) > 9 and f[9].casefold().startswith("closed")}
         except ValueError:
             continue
         if idt in seen:
@@ -481,37 +530,174 @@ def parse_rows(text):
         seen.add(idt); out.append(row)
     return out
 
-def triage(rows, origin, max_min, boost=(), exclude=(), top=12):
-    """Rank discovery rows cheaply; a shortlist aid, not a quality verdict."""
+def rank_rows(rows, origin, max_min, boost=(), exclude=(), mode="walk", max_km=None,
+              boost_w=0.5, mass_w=0.2, prior_weight=PRIOR_WEIGHT, drop_closed=True, press_first=True):
+    """Score and filter rows; returns (ranked rows, drop counts). A shortlist aid, not a verdict."""
+    kmh, (lo, hi) = MODES[mode]
     boost = [b.casefold() for b in boost if b]
     exclude = [e.casefold() for e in exclude if e]
-    kept, dropped = [], {"far": 0, "excluded": 0}
+    kept, dropped = [], {"far": 0, "excluded": 0, "closed": 0}
     for r in rows:
-        base = haversine_km(origin, r["pos"]) / WALK_KMH * 60
-        mins, worst = base * WALK_FACTORS[0], base * WALK_FACTORS[1]
-        if mins > max_min:
+        if drop_closed and r.get("closed"):
+            dropped["closed"] += 1; continue
+        km = haversine_km(origin, r["pos"])
+        base = km / kmh * 60
+        mins, worst = base * lo, base * hi
+        if mins > max_min or (max_km is not None and km > max_km):
             dropped["far"] += 1; continue
         if any(e in r["cat"].casefold() for e in exclude):
             dropped["excluded"] += 1; continue
-        adj = (r["count"]*r["rating"] + PRIOR_WEIGHT*PRIOR_RATING) / (r["count"] + PRIOR_WEIGHT)
-        flags = []
-        score = adj
+        adj = (r["count"]*r["rating"] + prior_weight*PRIOR_RATING) / (r["count"] + prior_weight)
+        flags, score = [], adj
         if any(b in r["name"].casefold() for b in boost):
-            score += 0.5; flags.append("press")
+            score += boost_w; flags.append("press")
         if r["count"] >= MASS_REVIEWS:
-            score -= 0.2; flags.append("mass")
+            score -= mass_w; flags.append("mass")
         if worst > max_min:
-            flags.append("verify-walk")
+            flags.append("verify-time")
         if not r["dish"]:
             flags.append("dish?")
-        kept.append({**r, "mins": f"{mins:.0f}-{worst:.0f}", "adj": adj, "score": score, "flags": flags})
-    kept.sort(key=lambda r: r["score"], reverse=True)
-    lines = [f"seen={len(rows)} in_range={len(kept)} far={dropped['far']} excluded={dropped['excluded']}",
-             "rank|name|rating(count)|adj|walk_min_est|price|flags"]
-    shown = kept[:top] + [r for r in kept[top:] if "press" in r["flags"]]
+        kept.append({**r, "km": km, "mins": f"{mins:.0f}-{worst:.0f}", "adj": adj, "score": score, "flags": flags})
+    # Press-cited places are verified first (SKILL step 4), then the best adjusted ratings.
+    kept.sort(key=lambda r: ((press_first and "press" in r["flags"]), r["score"]), reverse=True)
+    return kept, dropped
+
+def triage(rows, origin, max_min, boost=(), exclude=(), top=12, mode="walk", max_km=None, **kw):
+    kept, dropped = rank_rows(rows, origin, max_min, boost, exclude, mode, max_km, **kw)
+    lines = [f"seen={len(rows)} in_range={len(kept)} far={dropped['far']} excluded={dropped['excluded']} closed={dropped['closed']}",
+             f"rank|name|rating(count)|adj|{mode}_min_est|price|flags"]
+    shown = kept[:top]
     for i, r in enumerate(shown, 1):
         lines.append(f"{i}|{r['name']}|{r['rating']}({r['count']})|{r['adj']:.2f}|{r['mins']}|{r['price']}|{','.join(r['flags'])}")
-    lines.append("walk_min_est = straight line x1.3-1.9 at 4.8 km/h; press +0.5, mass -0.2. Verify finalists with Maps directions.")
+    kmh, (lo, hi) = MODES[mode]
+    lines.append(f"{mode}_min_est = straight line x{lo}-{hi} at {kmh:g} km/h; press +{kw.get('boost_w', 0.5)}, mass -{kw.get('mass_w', 0.2)}. Verify finalists with Maps directions.")
+    return "\n".join(lines) + "\n"
+
+# --- ledger: build the compact research file from a short text spec -------------------------
+COVERAGE_WORDS = {"blocked", "not_listed", "not_checked"}
+
+def parse_spec(text):
+    """Spec lines: `key: value`; repeatable keys query/zone/limit/press/place/sample.
+    place: id | name | maps query | address | rating | count | km | minutes or closed | google | tripadvisor | notes
+    google: `read <sort> <n> <negative>` or blocked/not_checked. tripadvisor: read-free status (blocked/not_listed/not_checked)."""
+    spec = {"query": [], "zone": [], "limit": [], "press": [], "place": [], "sample": []}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, value = (x.strip() for x in line.split(":", 1))
+        key = key.casefold()
+        if key in spec and isinstance(spec[key], list):
+            spec[key].append(value)
+        else:
+            spec[key] = value
+    return spec
+
+def opt_number(value, cast=float):
+    value = value.strip()
+    return None if value in ("", "?", "-", "n/d", "null") else cast(value.replace(",", "."))
+
+def build_ledger(spec, now=None):
+    now = (now or datetime.now().astimezone()).replace(microsecond=0)
+    checked = (now - timedelta(minutes=1)).isoformat()
+    when = spec.get("when") or now.isoformat()
+    max_min = opt_number(spec.get("max_min", ""))
+    mode = spec.get("mode", "walk")
+    label = {"car": "in auto", "walk": "a piedi"}.get(mode, mode)
+    def source(sid, url, kind, access="direct", method="browser"):
+        return {"id": sid, "url": url, "kind": kind, "access": access, "method": method, "checked_at": checked}
+    sources = [source(f"press-{i}", url.split()[0], "press", "indirect", "web_search") for i, url in enumerate(spec["press"], 1)]
+    restaurants, by_id = [], {}
+    for line in spec["place"]:
+        f = [x.strip() for x in line.split("|")]
+        if len(f) < 10:
+            raise ValueError(f"place needs 10-11 fields: {line}")
+        rid, name, query, address, rating, count, km, minutes, google, ta = f[:10]
+        notes = f[10] if len(f) > 10 else ""
+        q = quote_plus(query) if " " in query else query
+        maps_id, dir_id = f"maps-{rid}", f"dir-{rid}"
+        sources.append(source(maps_id, f"https://www.google.com/maps/search/{q}", "google_maps"))
+        evidence = {"maps_access": [maps_id], "address": [maps_id], "cuisine_match": [maps_id]}
+        r = {"id": rid, "name": name, "maps_url": f"https://www.google.com/maps/search/{q}", "maps_access": "direct",
+             "address": address or None, "google_rating": opt_number(rating), "review_count": opt_number(count, int),
+             "distance_km": None, "price_eur": None, "opening_status": None, "area_match": None, "cuisine_match": True,
+             "notes": notes, "evidence": evidence, "review_coverage": {}, "review_samples": [], "scores": {}}
+        for key in ("google_rating", "review_count"):
+            if r[key] is not None:
+                evidence[key] = [maps_id]
+        closed = minutes.casefold().startswith("closed")
+        if closed:
+            r["opening_status"], r["opening_for"] = "closed", when
+            evidence["opening_status"] = [maps_id]
+            r["notes"] = ("Chiuso su Maps. " + notes).strip()
+        elif opt_number(minutes) is not None:
+            sources.append(source(dir_id, f"https://www.google.com/maps/dir/{spec.get('origin_query', 'origin')}/{q}", "google_maps"))
+            r["distance_km"] = opt_number(km)
+            if r["distance_km"] is not None:
+                evidence["distance_km"] = [dir_id]
+            mins = opt_number(minutes)
+            r["notes"] = (f"{mins:g} min {label} (Maps, {now:%d/%m %H:%M}). " + notes).strip()
+            if max_min is not None:
+                r["area_match"] = mins <= max_min
+                evidence["area_match"] = [dir_id]
+        g = google.split()
+        if g and g[0] == "read":
+            n, neg = (int(g[2]) if len(g) > 2 else 1), (int(g[3]) if len(g) > 3 else 0)
+            r["review_coverage"]["google_maps"] = {"status": "read", "sort": g[1] if len(g) > 1 else "unknown", "read_count": n, "negative_read": neg, "sources": [maps_id]}
+        elif g and g[0] in COVERAGE_WORDS:
+            r["review_coverage"]["google_maps"] = {"status": g[0], "sources": [maps_id]} if g[0] != "not_checked" else {"status": "not_checked"}
+        ta_status = (ta.split() or ["not_checked"])[0]
+        if ta_status in ("blocked", "not_listed"):
+            sources.append(source(f"ta-{rid}", f"https://www.tripadvisor.it/Search?q={q}", "review_platform"))
+            r["review_coverage"]["tripadvisor"] = {"status": ta_status, "sources": [f"ta-{rid}"]}
+            extra = ta[len(ta_status):].strip()
+            if extra:
+                r["notes"] = (r["notes"] + f" Tripadvisor (ricerca): {extra}.").strip()
+        else:
+            r["review_coverage"]["tripadvisor"] = {"status": "not_checked"}
+        r["review_coverage"]["thefork"] = {"status": "not_checked"}
+        restaurants.append(r); by_id[rid] = r
+    for line in spec["sample"]:
+        rid, rating, summary = (x.strip() for x in line.split("|", 2))
+        r = by_id[rid]
+        r["review_samples"].append({"platform": "google_maps", "date": None, "rating": opt_number(rating),
+                                    "summary": summary[:SUMMARY_MAX], "source": f"maps-{rid}"})
+    return {"schema_version": 1, "demo": False,
+            "request": {"area": spec.get("area", ""), "cuisines": [spec.get("dish", "")], "when": when,
+                        "budget_eur": opt_number(spec.get("budget", "")), "radius_km": None},
+            "discovery": {"queries_run": spec["query"], "microzones_checked": spec["zone"], "limitations": spec["limit"]},
+            "sources": sources, "restaurants": restaurants}
+
+# --- backtest: replay saved discovery files offline -----------------------------------------
+def matches(row_name, expected):
+    a, b = row_name.casefold(), expected.casefold()
+    return a.startswith(b[:18]) or b.startswith(a[:18])
+
+def backtest(cases, base_dir=Path(".")):
+    """For each parameter set, where do the finalists of past researches land in triage?"""
+    grid = [{"press_first": pf, "boost_w": bw, "prior_weight": pw, "drop_closed": dc}
+            for pf in (True, False) for bw in (0.0, 0.5) for pw in (100, 300, 600) for dc in (True, False)]
+    lines, best = [], None
+    for params in grid:
+        worst_rank, ranks_txt = 0, []
+        for case in cases:
+            rows = parse_rows((base_dir / case["candidates"]).read_text(encoding="utf-8"))
+            prof = resolve_profile(case.get("dish", ""), case.get("profile"))[1]
+            kept, _ = rank_rows(rows, tuple(case["origin"]), case["max_min"], case.get("boost", ()),
+                                case.get("exclude", prof.get("exclude", [])), case.get("mode", "walk"), case.get("max_km"), **params)
+            ranks = []
+            for exp in case["expected"]:
+                pos = next((i for i, r in enumerate(kept, 1) if matches(r["name"], exp)), None)
+                ranks.append(pos if pos is not None else 999)
+            worst_rank = max(worst_rank, *ranks)
+            ranks_txt.append(f"{case['name']}:{','.join('-' if x == 999 else str(x) for x in ranks)}")
+        label = f"press_first={'y' if params['press_first'] else 'n'} boost={params['boost_w']:<3} prior={params['prior_weight']:<3} closed={'drop' if params['drop_closed'] else 'keep'}"
+        lines.append(f"{label} worst_finalist_rank={'missing' if worst_rank == 999 else worst_rank:<7} {' '.join(ranks_txt)}")
+        if best is None or worst_rank < best[0]:
+            best = (worst_rank, label)
+    lines.sort(key=lambda s: (int(s.split("worst_finalist_rank=")[1].split()[0]) if "missing" not in s else 999))
+    lines.insert(0, "Lower worst_finalist_rank = fewer places to verify while keeping every past finalist.")
+    lines.append(f"BEST: {best[1]} -> verify top {best[0]} to keep all finalists" if best and best[0] != 999 else "BEST: some finalists never appear; check expected names or discovery")
     return "\n".join(lines) + "\n"
 
 def main(argv=None):
@@ -519,13 +705,24 @@ def main(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init", help="Create an empty private research file")
     init.add_argument("file")
-    tri = sub.add_parser("triage", help="Rank Maps discovery rows by walk time and shrunk rating (offline)")
-    tri.add_argument("file", help="text file with B.list rows")
+    prof = sub.add_parser("profile", help="Print the B.use(...) line and triage exclusions for a dish")
+    prof.add_argument("dish")
+    prof.add_argument("--profile", help="force a profile name")
+    tri = sub.add_parser("triage", help="Rank Maps discovery rows by travel time and shrunk rating (offline)")
+    tri.add_argument("file", help="text file with B.dump rows")
     tri.add_argument("--origin", required=True, help="lat,lng")
-    tri.add_argument("--max-min", type=float, required=True, help="max walking minutes")
+    tri.add_argument("--max-min", type=float, required=True, help="max travel minutes")
+    tri.add_argument("--mode", choices=sorted(MODES), default="walk")
+    tri.add_argument("--max-km", type=float, help="optional straight-line cap")
+    tri.add_argument("--dish", default="", help="dish; adds its profile's category exclusions")
     tri.add_argument("--boost", default="", help="comma-separated name fragments cited by expert press")
-    tri.add_argument("--exclude", default="", help="comma-separated category fragments to drop, e.g. Pizza,Sushi")
+    tri.add_argument("--exclude", default="", help="extra comma-separated category fragments to drop")
     tri.add_argument("--top", type=int, default=12)
+    led = sub.add_parser("ledger", help="Build a research ledger from a short text spec, then check it")
+    led.add_argument("spec")
+    led.add_argument("--out", required=True)
+    bt = sub.add_parser("backtest", help="Replay saved discovery files: where do past finalists rank?")
+    bt.add_argument("cases", help="JSON list of cases")
     for name in ("check", "plan", "report"):
         cmd = sub.add_parser(name)
         cmd.add_argument("file")
@@ -533,13 +730,34 @@ def main(argv=None):
             cmd.add_argument("--out")
     args = p.parse_args(argv)
     try:
+        if args.command == "profile":
+            name, pr = resolve_profile(args.dish, args.profile)
+            print(f"profile={name}")
+            print(profile_js(args.dish, pr))
+            print("triage --dish " + json.dumps(args.dish, ensure_ascii=False) + "  (excludes: " + (", ".join(pr.get("exclude", [])) or "none") + ")")
+            return 0
         if args.command == "triage":
             lat, lng = (float(x) for x in args.origin.split(","))
             rows = parse_rows(Path(args.file).read_text(encoding="utf-8"))
             if not rows:
                 print("ERROR: no valid rows", file=sys.stderr)
                 return 2
-            print(triage(rows, (lat, lng), args.max_min, args.boost.split(","), args.exclude.split(","), args.top), end="")
+            exclude = [e for e in args.exclude.split(",") if e]
+            if args.dish:
+                exclude += resolve_profile(args.dish)[1].get("exclude", [])
+            print(triage(rows, (lat, lng), args.max_min, args.boost.split(","), exclude, args.top, args.mode, args.max_km), end="")
+            return 0
+        if args.command == "ledger":
+            data = build_ledger(parse_spec(Path(args.spec).read_text(encoding="utf-8")))
+            write_new(args.out, data)
+            errors, warnings = audit(data)
+            for e in errors:
+                print("ERROR: " + e, file=sys.stderr)
+            print(f"{'FAILED' if errors else 'OK'}: {args.out} — {len(data['restaurants'])} places, {len(warnings)} warnings")
+            return 2 if errors else 0
+        if args.command == "backtest":
+            path = Path(args.cases)
+            print(backtest(json.loads(path.read_text(encoding="utf-8")), path.parent), end="")
             return 0
         if args.command == "init":
             write_new(args.file, {"schema_version": 1, "request": {"area": "DA COMPILARE", "cuisines": ["DA COMPILARE"], "when": None, "budget_eur": None, "radius_km": None, "microzones": [], "search_terms": [], "required_feature": None}, "discovery": {"queries_run": [], "microzones_checked": [], "limitations": []}, "sources": [], "restaurants": []})

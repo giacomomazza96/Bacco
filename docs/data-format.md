@@ -1,6 +1,6 @@
 # Evidence ledger (schema version 1)
 
-Use `examples/research-demo.json` as the executable example. Generate a private blank ledger with `python3 skills/bacco/scripts/bacco init private-research.json`. Fill in `request.when` as a timezone-aware ISO 8601 timestamp before running the other commands.
+Use `examples/research-demo.json` as the executable example. During a research the agent normally writes a short spec and runs `python3 skills/bacco/scripts/bacco ledger <spec> --out <file>` ([spec format](../skills/bacco/references/ledger-spec.md)), which builds this JSON with sources and timestamps. Generate a private blank ledger with `python3 skills/bacco/scripts/bacco init private-research.json`. Fill in `request.when` as a timezone-aware ISO 8601 timestamp before running the other commands.
 
 ## Top level
 

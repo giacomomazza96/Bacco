@@ -1,0 +1,307 @@
+{
+  "_doc": "Dish profiles. `dishes`: requests that map to this profile. `synonyms`: extra words accepted in Maps cards and reviews. `keep`: Maps category fragments kept even when the card does not name the dish. `exclude`: Maps category fragments dropped by triage. `kw`: review keyword leads (regex, case-insensitive) added to the generic set. Unknown dish -> `generic`.",
+  "generic": {
+    "dishes": [],
+    "synonyms": [],
+    "keep": [],
+    "exclude": [],
+    "kw": {}
+  },
+  "kebab": {
+    "dishes": [
+      "kebab",
+      "döner",
+      "doner",
+      "shawarma",
+      "gyros",
+      "durum",
+      "dürüm",
+      "kebap"
+    ],
+    "synonyms": [
+      "kebab",
+      "kebap",
+      "döner",
+      "doner",
+      "shawarma",
+      "dürüm",
+      "durum",
+      "gyros"
+    ],
+    "keep": [
+      "Kebab",
+      "Mediorient",
+      "Turc",
+      "Shawarma",
+      "Siriana",
+      "Libanes"
+    ],
+    "exclude": [
+      "Sushi",
+      "Pasticceri",
+      "Gelateri",
+      "Steakhouse",
+      "Enoteca",
+      "Macelleria",
+      "Alimentari",
+      "Fornaio"
+    ],
+    "kw": {
+      "secca": "secc|asciutt|\\bdry\\b",
+      "unta": "unt[oa]\\b|oliat|grass|greasy|oily",
+      "carne_ok": "carne (ottima|buona|tenera|succos|saporit|di qualit)|juicy|tender",
+      "carne_ko": "carne (secca|dura|surgelat|industrial)|frozen|reheated",
+      "salse": "salsa|salse|yogurt|sauce",
+      "pane": "pane|piadina|pita|lavash|wrap"
+    }
+  },
+  "pasta": {
+    "dishes": [
+      "pasta",
+      "carbonara",
+      "amatriciana",
+      "gricia",
+      "cacio e pepe",
+      "lasagna",
+      "lasagne",
+      "ragù",
+      "ragu",
+      "tortellini",
+      "ravioli",
+      "fettuccine",
+      "tonnarelli",
+      "matriciana"
+    ],
+    "synonyms": [],
+    "keep": [
+      "Trattoria",
+      "Osteria",
+      "Cucina rom",
+      "Ristorante ital",
+      "Ristorante rom",
+      "Italiana"
+    ],
+    "exclude": [
+      "Pizza da a",
+      "Sushi",
+      "Kebab",
+      "Pasticceri",
+      "Gelateri",
+      "Fast food",
+      "Hamburger",
+      "Bistrò",
+      "Pesce"
+    ],
+    "kw": {
+      "scotta": "scott|overcook|mollicc|stracott",
+      "cruda": "cruda|al dente troppo|undercook",
+      "salata": "salat|salty",
+      "insipida": "insipid|sciap|poco gust|bland",
+      "uovo": "frittat|strapazz|scrambl",
+      "panna": "panna(?! ?cotta)|cream",
+      "guanciale": "guancial|pancett|bacon"
+    }
+  },
+  "carne": {
+    "dishes": [
+      "carne",
+      "bistecca",
+      "fiorentina",
+      "tagliata",
+      "steak",
+      "costata",
+      "grigliata",
+      "brace",
+      "arrosticini",
+      "hamburger",
+      "burger",
+      "abbacchio"
+    ],
+    "synonyms": [
+      "bistecca",
+      "fiorentina",
+      "tagliata",
+      "costata",
+      "steak",
+      "brace",
+      "griglia",
+      "grill"
+    ],
+    "keep": [
+      "Steakhouse",
+      "Griglieria",
+      "Braceria",
+      "Bistecc",
+      "Hamburger",
+      "Trattoria"
+    ],
+    "exclude": [
+      "Sushi",
+      "Pasticceri",
+      "Gelateri",
+      "Vegan",
+      "Vegetarian",
+      "Pesce",
+      "Kebab"
+    ],
+    "kw": {
+      "cottura_ok": "cottura (perfett|giust|ottim)|al sangue perfett|medium rare",
+      "cottura_ko": "troppo cott|stracott|overcook|cruda|undercook",
+      "dura": "dur[ao]\\b|gommos|nervos|tough|chewy",
+      "tenera": "tener|morbid|si scioglie|tender",
+      "frollatura": "frollat|dry.?aged",
+      "qualita": "qualit[aà] della carne|chianina|wagyu|scottona"
+    }
+  },
+  "dolci": {
+    "dishes": [
+      "dolci",
+      "dolce",
+      "tiramisù",
+      "tiramisu",
+      "maritozzo",
+      "maritozzi",
+      "cannolo",
+      "cannoli",
+      "cornetto",
+      "cornetti",
+      "pasticceria",
+      "torta",
+      "sfogliatella",
+      "gelato",
+      "cheesecake",
+      "babà"
+    ],
+    "synonyms": [
+      "dolci",
+      "dolce",
+      "pasticceria"
+    ],
+    "keep": [
+      "Pasticceri",
+      "Desserteri",
+      "Dolci",
+      "Gelateri"
+    ],
+    "exclude": [
+      "Kebab",
+      "Sushi",
+      "Steakhouse",
+      "Pizza da a",
+      "Hamburger",
+      "Macelleria"
+    ],
+    "kw": {
+      "stucchevole": "stucchevol|troppo dolc|too sweet",
+      "fresco": "fresc|appena sfornat|del giorno",
+      "raffermo": "raffermo|secc[oa]\\b|vecch|stale",
+      "crema": "crema|panna|ricotta|mascarpone",
+      "industriale": "industrial|surgelat|confezionat|frozen"
+    }
+  },
+  "pizza": {
+    "dishes": [
+      "pizza",
+      "pizzeria",
+      "pizza al taglio",
+      "pinsa",
+      "margherita",
+      "supplì"
+    ],
+    "synonyms": [
+      "pizza",
+      "pizzeria"
+    ],
+    "keep": [
+      "Pizzeria",
+      "Pizza"
+    ],
+    "exclude": [
+      "Sushi",
+      "Kebab",
+      "Pasticceri",
+      "Gelateri",
+      "Steakhouse"
+    ],
+    "kw": {
+      "impasto_ok": "impasto (legger|digeribil|ottim)|ben lievitat|cornicione",
+      "impasto_ko": "gommos|cruda|bruciat|pesante|indigest",
+      "ingredienti": "ingredienti (fresc|di qualit)|bufala|dop",
+      "unta": "unt[oa]\\b|oliat|greasy"
+    }
+  },
+  "pesce": {
+    "dishes": [
+      "pesce",
+      "frutti di mare",
+      "crudo",
+      "crudi",
+      "fritto misto",
+      "spaghetti alle vongole",
+      "vongole",
+      "baccalà",
+      "seafood"
+    ],
+    "synonyms": [
+      "pesce",
+      "crudo",
+      "vongole",
+      "frittura",
+      "seafood"
+    ],
+    "keep": [
+      "Pesce",
+      "Frutti di mare",
+      "Crudo"
+    ],
+    "exclude": [
+      "Kebab",
+      "Steakhouse",
+      "Pasticceri",
+      "Gelateri",
+      "Hamburger",
+      "Pizza da a"
+    ],
+    "kw": {
+      "freschezza_ok": "freschissim|pescato del giorno|fresh fish",
+      "freschezza_ko": "non fresc|odore|puzz|surgelat|frozen",
+      "frittura": "fritt|croccant|unt[oa]\\b"
+    }
+  },
+  "sushi": {
+    "dishes": [
+      "sushi",
+      "giapponese",
+      "ramen",
+      "sashimi",
+      "uramaki",
+      "nigiri",
+      "poke"
+    ],
+    "synonyms": [
+      "sushi",
+      "sashimi",
+      "nigiri",
+      "ramen",
+      "giapponese"
+    ],
+    "keep": [
+      "Sushi",
+      "Giappones",
+      "Ramen"
+    ],
+    "exclude": [
+      "Kebab",
+      "Pizza",
+      "Steakhouse",
+      "Pasticceri",
+      "Trattoria"
+    ],
+    "kw": {
+      "all_you_can_eat": "all you can eat|ayce|giro pizza",
+      "riso": "riso (scott|duro|freddo|perfett)",
+      "pesce_ok": "pesce (fresc|di qualit|ottim)",
+      "pesce_ko": "pesce (non fresc|surgelat)|odore"
+    }
+  }
+}

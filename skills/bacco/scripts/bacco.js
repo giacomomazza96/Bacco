@@ -1,13 +1,4 @@
-// BACCO browser helpers for Google Maps (IT UI). Inject ONCE per tab with
-// javascript_tool after opening https://www.google.com/maps ; then call tiny commands:
-//   await B.go('carbonara Testaccio Roma')   // search inside the SPA (keeps B alive)
-//   await B.list('carbonara')                // count + rows 0-12 (row format below)
-//   B.more(13)                               // next 13 rows (output is cut at ~1000 chars)
-//   await B.go('Da Cesare al Casaletto Roma'); await B.rev('carbonara','recenti')  // facts + summary
-//   await B.rev('carbonara','bassa')         // lowest-rated, same dish filter
-//   await B.where('Piazza Fonteiana Roma')   // origin lat,lng
-// Row: name|rating|reviews|price|lat|lng|category|dishInCard|idTail
-// If B is undefined (page reloaded), inject again. Keyword counts are leads, not findings.
+// BACCO Maps helpers (IT UI). Inject once per tab; then B.use(...) from `bacco profile <dish>`. Commands: references/browser-recipes.md
 window.B = (() => {
   const S = ms => new Promise(r => setTimeout(r, ms));
   const vis = () => [...document.querySelectorAll('input[type=text]')].filter(i => i.offsetParent);
@@ -17,64 +8,78 @@ window.B = (() => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
   };
   const ll = h => { const a = h.match(/!3d([\d.-]+)!4d([\d.-]+)/) || h.match(/@([\d.-]+),([\d.-]+)/); return a ? [(+a[1]).toFixed(4), (+a[2]).toFixed(4)] : ['', '']; };
-  let rows = [];
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const N = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const BASE = { cara: '\\bcar[oa]\\b|prezz|expensive|overpriced', porzioni: 'porzion|piccol|scars|small portion', attesa: 'attes|lent[io]\\b|wait',
+    sporco: 'sporc|igien|dirty', turistica: 'turist|tourist', top: 'miglior|best|perfett|spettacol|eccezional' };
+  let P = { dish: '', re: /$^/, keep: /$^/, kw: {} }, all = new Map(), closed = [], dropped = 0;
+  function use(cfg) {
+    const terms = [cfg.dish, ...(cfg.synonyms || [])].filter(Boolean);
+    const k = (cfg.keep || []).map(x => esc(N(x))).join('|');
+    P = { dish: cfg.dish, terms, re: new RegExp(terms.map(x => esc(N(x))).join('|'), 'i'), keep: k ? new RegExp(k, 'i') : /$^/,
+      kw: Object.fromEntries(Object.entries({ ...BASE, ...(cfg.kw || {}) }).map(([k, v]) => [k, new RegExp(v, 'i')])) };
+    return `B uses "${cfg.dish}" (${terms.length} terms, ${Object.keys(P.kw).length} keywords)`;
+  }
   async function go(q) { const el = document.querySelector('#searchboxinput, input[name="q"]'); if (!el) return 'no search box: reload maps and re-inject'; type(el, q); await S(3500); return document.title; }
   async function where(q) { await go(q); return ll(location.href).join(','); }
-  async function list(dish) {
+  async function search(q) {
+    await go(q);
     const feed = document.querySelector('div[role="feed"]');
-    for (let i = 0; i < 15 && feed; i++) { feed.scrollTop = feed.scrollHeight; await S(1200); if (/fine dell'elenco|end of the list/i.test(feed.innerText)) break; }
-    const seen = new Set(); rows = [];
+    for (let i = 0; i < 12 && feed; i++) { feed.scrollTop = feed.scrollHeight; await S(1000); if (/fine dell'elenco|end of the list/i.test(feed.innerText)) break; }
+    let seen = 0, kept = 0;
     for (const a of document.querySelectorAll('a[href*="/maps/place/"]')) {
       const h = a.href, id = (h.match(/!1s0x[0-9a-f]+:(0x[0-9a-f]+)/) || [])[1];
-      if (!id || seen.has(id)) continue; seen.add(id);
-      const c = a.closest('div[role="article"]') || a.parentElement, T = c.innerText, m = T.match(/(\d,\d)\(([\d.]+)\)/);
-      rows.push([(a.getAttribute('aria-label') || '').slice(0, 26), m ? m[1].replace(',', '.') : '', m ? m[2].replace(/\./g, '') : '',
-        ((T.match(/\d+-\d+\s*€/) || [''])[0]).replace(/\s*€/, ''), ...ll(h), ((T.split('\n')[3] || '').split('·')[0]).trim().slice(0, 10),
-        new RegExp(dish, 'i').test(T) ? 1 : 0, id.slice(-6)].join('|'));
+      if (!id) continue; const tail = id.slice(-6); seen++;
+      if (all.has(tail)) continue;
+      const c = a.closest('div[role="article"]') || a.parentElement, T = c.innerText, name = a.getAttribute('aria-label') || '';
+      if (/Chiuso (definitivamente|temporaneamente)|Permanently closed|Temporarily closed/i.test(T)) { if (!closed.includes(name)) closed.push(name); continue; }
+      const cat = ((T.split('\n')[3] || '').split('·')[0]).trim(), dish = P.re.test(N(T)) || P.re.test(N(name));
+      if (!dish && !P.keep.test(N(cat))) { dropped++; continue; }
+      const m = T.match(/(\d,\d)\(([\d.]+)\)/);
+      all.set(tail, [name.slice(0, 30).replace(/\|/g, '/'), m ? m[1].replace(',', '.') : '', m ? m[2].replace(/\./g, '') : '',
+        ((T.match(/\d+-\d+\s*€/) || [''])[0]).replace(/\s*€/, ''), ...ll(h), cat.slice(0, 18), dish ? 1 : 0, tail].join('|'));
+      kept++;
     }
-    return rows.length + '\n' + more(0);
+    return `${q}: seen=${seen} new_kept=${kept} total=${all.size} closed=${closed.length} off_topic=${dropped}`;
   }
-  const more = a => rows.slice(a, a + 13).join('\n');
-  async function rev(dish, sort) {
-    const out = [];
-    if (sort === 'recenti') {
-      const t = document.body.innerText;
-      const hist = [...document.querySelectorAll('[aria-label*="stelle,"]')].map(e => (e.getAttribute('aria-label').match(/,\s*([\d.]+)/) || ['', ''])[1].replace(/\./g, '')).slice(0, 5);
-      out.push(`${document.title.replace(' - Google Maps', '')} | ${(t.match(/\n(\d,\d)\n\(([\d.]+)\)/) || ['', '?', '?']).slice(1).join(' (')}) | 5→1 ${hist} | ${(t.match(/\d+-\d+\s*€/) || ['?'])[0]} | ${(t.match(/(Aperto|Chiuso)[^\n]*/) || ['?'])[0]} | ${ll(location.href)} | ${(location.href.match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/) || ['', ''])[1]}`);
-    }
+  const dump = (a = 0) => [...all.values()].slice(a, a + 40).join('\n');
+  // Signed-out Maps shows ~5 reviews; search, sort and topic filters open a sign-in wall, so rev()
+  // never clicks them unless mode 'filter' (works only if the user is already signed in to Google).
+  async function rev(mode = 'open') {
+    const t = document.body.innerText, out = [];
+    const hist = [...document.querySelectorAll('[aria-label*="stelle,"]')].map(e => (e.getAttribute('aria-label').match(/,\s*([\d.]+)/) || ['', ''])[1].replace(/\./g, '')).slice(0, 5);
+    const hn = hist.map(Number), tot = hn.reduce((a, v) => a + v, 0), avg = tot ? (hn.reduce((a, v, i) => a + v * (5 - i), 0) / tot).toFixed(1) : '?';
+    out.push(`${document.title.replace(' - Google Maps', '')} | ${avg} (${tot || '?'}) | 5→1 ${hist} | ${(t.match(/\d+-\d+\s*€/) || ['?'])[0]} | ${(t.match(/(Aperto|Chiuso)[^\n]*/) || ['?'])[0]} | ${ll(location.href)} | ${(location.href.match(/!1s(0x[0-9a-f]+:0x[0-9a-f]+)/) || ['', ''])[1]}`);
     const tab = [...document.querySelectorAll('button[role="tab"]')].find(b => /Recensioni/i.test(b.getAttribute('aria-label') || b.innerText));
-    if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); await S(2000); }
-    const rbox = () => vis().filter(i => i.name !== 'q' && i.id !== 'searchboxinput')[0];
-    if (!rbox()) document.querySelector('button[aria-label="Cerca tra le recensioni"]')?.click();
-    for (let i = 0; i < 10 && !rbox(); i++) await S(400);
-    const box = rbox();
-    if (!box) return out.concat(`${sort}: review search box not found; retry once`).join('\n');
-    if (box && box.value !== dish) { type(box, dish); await S(2000); }
-    document.querySelector('button[aria-label="Ordina recensioni"]')?.click(); await S(800);
-    [...document.querySelectorAll('[role="menuitemradio"],[role="menuitem"]')].find(e => new RegExp(sort, 'i').test(e.innerText))?.click();
-    await S(2000);
-    let p = document.querySelector('button[aria-label="Ordina recensioni"]');
+    if (!tab) return out.concat('reviews tab not found').join('\n');
+    if (tab.getAttribute('aria-selected') !== 'true') { tab.click(); await S(2200); }
+    const topics = [...document.querySelectorAll('button[aria-label]')].map(b => b.getAttribute('aria-label').match(/^(.+), citat[oa] in ([\d.]+) recension/)).filter(Boolean).map(m => [m[1], +m[2].replace(/\./g, '')]);
+    const dt = topics.filter(([l]) => P.re.test(N(l)));
+    let note = '';
+    if (mode === 'filter') {
+      document.querySelector('button[aria-label="Cerca tra le recensioni"]')?.click(); await S(800);
+      const box = vis().filter(i => i.name !== 'q' && i.id !== 'searchboxinput')[0];
+      if (box) { type(box, P.dish); await S(2500); }
+      if (/Accedi per usare/.test(document.body.innerText)) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); note = ' (filter needs Google sign-in: unfiltered)'; }
+    }
+    const first = document.querySelector('[data-review-id]');
+    let p = first && first.parentElement;
     while (p && !(p.scrollHeight > p.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
-    for (let i = 0; i < 4 && p; i++) { p.scrollTop = p.scrollHeight; await S(1200); }
+    for (let i = 0; i < 4 && p; i++) { p.scrollTop = p.scrollHeight; await S(1000); }
     const R = [...document.querySelectorAll('[data-review-id]')].filter((e, i, a) => a.findIndex(x => x.dataset.reviewId === e.dataset.reviewId) === i).map(e => {
       const s = e.querySelector('span[role="img"][aria-label]');
       const tx = [...e.querySelectorAll('span')].map(x => x.innerText).sort((a, b) => b.length - a.length)[0] || '';
-      const i = tx.search(new RegExp(dish, 'i'));
-      return { s: s ? +((s.getAttribute('aria-label').match(/\d/) || [0])[0]) : 0, d: (e.innerText.match(/\n([^\n]*\bfa)\n/) || ['', '?'])[1].replace(/^Ultima modifica: /, ''), t: tx.slice(Math.max(0, i - 60), i + 90).replace(/\s+/g, ' ') };
+      const i = Math.max(0, N(tx).search(P.re)), d = P.re.test(N(tx));
+      return { s: s ? +((s.getAttribute('aria-label').match(/\d/) || [0])[0]) : 0, d, when: (e.innerText.match(/\n([^\n]*\bfa)\n/) || ['', '?'])[1].replace(/^Ultima modifica: /, ''), t: tx.slice(d ? Math.max(0, i - 60) : 0, d ? i + 90 : 150).replace(/\s+/g, ' ') };
     });
-    if (!R.length) return out.concat(`${sort}: n=0 (filter not applied or no reviews; retry once)`).join('\n');
-    const K = { salata: /salat|salty/i, scotta: /scott|overcook|mollicc/i, panna: /panna(?! ?cotta)/i, insipida: /insipid|sciap|poco gust|non sapeva|bland/i,
-      uovo: /liquid|frittat|strapazz|scrambl/i, turistica: /turist|tourist/i, cara: /\bcar[oa]\b|prezz|expensive|overpriced/i, attesa: /attes|lent[io]\b|wait/i, top: /miglior|best|perfett|spettacol|eccezional/i };
-    const h = [0, 0, 0, 0, 0]; R.forEach(r => r.s && h[r.s - 1]++);
-    const ex = (a, n) => a.slice(0, n).map(r => `${r.s}★ ${r.d}: ${r.t.slice(0, 85)}`).join('\n');
-    const hit = R.filter(r => new RegExp(dish, 'i').test(r.t)).length;
-    if (hit < R.length / 2) return out.concat(`${sort}: dish filter NOT applied (${hit}/${R.length} mention ${dish}); retry once`).join('\n');
-    out.push(`${sort} n=${R.length} dish=${hit} avg=${(R.reduce((a, r) => a + r.s, 0) / R.length).toFixed(2)} ★1→5=${h} ${R[0].d}→${R[R.length - 1].d}`);
-    out.push('kw ' + Object.entries(K).map(([k, re]) => k + ':' + R.filter(r => re.test(r.t)).length).join(' '));
-    out.push(ex(R.filter(r => r.s && r.s <= 2), 3));
-    if (sort === 'recenti') out.push(ex(R.filter(r => r.s === 5), 2));
+    const st = R.map(r => r.s).filter(Boolean), h = [0, 0, 0, 0, 0]; R.forEach(r => r.s && h[r.s - 1]++);
+    const ex = a => a.map(r => `${r.s}★ ${r.when}${r.d ? '' : ' (no dish)'}: ${r.t.slice(0, 85)}`).join('\n');
+    out.push(`reviews${note} n=${R.length} dish=${R.filter(r => r.d).length} avg=${(st.reduce((a, v) => a + v, 0) / (st.length || 1)).toFixed(2)} ★1→5=${h} ${R.length ? R[0].when + '→' + R[R.length - 1].when : ''}`);
+    out.push(`dish topics: ${dt.map(([l, n]) => `${l} ${n}`).join('; ') || 'none'} | top topics: ${topics.slice(0, 5).map(([l, n]) => `${l} ${n}`).join('; ')}`);
+    out.push('kw ' + Object.entries(P.kw).map(([k, re]) => k + ':' + R.filter(r => re.test(r.t)).length).filter(x => !x.endsWith(':0')).join(' '));
+    out.push(ex([...R.filter(r => r.s && r.s <= 2), ...R.filter(r => r.s === 5 && r.d).slice(0, 2)].slice(0, 4)));
     return out.join('\n');
   }
-  return { go, where, list, more, rev };
+  return { use, go, where, search, dump, rev, closed: () => closed.join('; '), reset: () => { all = new Map(); closed = []; dropped = 0; } };
 })();
 'B ready'

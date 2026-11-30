@@ -235,4 +235,118 @@ class TriageTests(unittest.TestCase):
             f.write_text("nothing here")
             self.assertEqual(main(["triage", str(f), "--origin", "41,12", "--max-min", "30"]), 2)
 
+class ProfileTests(unittest.TestCase):
+    """One skill for any food type: dishes map to profiles, unknown dishes stay generic."""
+    def test_dishes_map_to_profiles(self):
+        from bacco.__main__ import resolve_profile
+        cases = {"kebab": "kebab", "carbonara": "pasta", "cacio e pepe": "pasta", "fiorentina": "carne",
+                 "tiramisù": "dolci", "maritozzo": "dolci", "sushi": "sushi", "pizza": "pizza", "ceviche": "generic"}
+        for dish, expected in cases.items():
+            self.assertEqual(resolve_profile(dish)[0], expected, dish)
+    def test_every_profile_is_well_formed(self):
+        import re
+        from bacco.__main__ import load_profiles
+        for name, prof in load_profiles().items():
+            for key in ("dishes", "synonyms", "exclude", "kw"):
+                self.assertIn(key, prof, f"{name}.{key}")
+            for label, pattern in prof["kw"].items():
+                re.compile(pattern)  # JS uses the same syntax for these simple patterns
+    def test_profile_js_line(self):
+        from bacco.__main__ import profile_js, resolve_profile
+        line = profile_js("kebab", resolve_profile("kebab")[1])
+        self.assertTrue(line.startswith('B.use({"dish": "kebab"'))
+        self.assertIn("shawarma", line)
+        self.assertNotIn('"synonyms": ["kebab"', line)
+        sweet = profile_js("tiramisù", resolve_profile("tiramisù")[1])
+        self.assertIn('"synonyms": ["tiramisu"]', sweet)  # no generic 'dolci' for a specific dessert
+        self.assertIn('"pasticceria"', profile_js("dolci", resolve_profile("dolci")[1]))
+    def test_cli_profile(self):
+        self.assertEqual(main(["profile", "tiramisù"]), 0)
+        self.assertEqual(main(["profile", "x", "--profile", "nope"]), 2)
+
+class ModeAndClosureTests(unittest.TestCase):
+    ORIGIN = (41.0, 12.0)
+    def rows(self):
+        from bacco.__main__ import parse_rows
+        return parse_rows("\n".join([
+            "Close Shop|4.5|500||41.0100|12.0000|Kebab|1|c00001",
+            "Mid Town|4.6|800||41.0500|12.0000|Kebab|1|c00002",
+            "Closed Legend|4.9|3000||41.0050|12.0000|Kebab|1|c00003|closed",
+            "Sushi Bar|4.9|900||41.0060|12.0000|Sushi|1|c00004"]))
+    def test_car_reaches_further_than_walking(self):
+        from bacco.__main__ import triage
+        walk = triage(self.rows(), self.ORIGIN, 30, mode="walk")
+        car = triage(self.rows(), self.ORIGIN, 30, mode="car")
+        self.assertNotIn("Mid Town", walk)
+        self.assertIn("Mid Town", car)
+        self.assertIn("car_min_est", car)
+    def test_closed_rows_are_dropped_and_counted(self):
+        from bacco.__main__ import triage
+        out = triage(self.rows(), self.ORIGIN, 30, mode="car")
+        self.assertNotIn("Closed Legend", out)
+        self.assertIn("closed=1", out)
+    def test_dish_profile_exclusions(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d)/"rows.txt"
+            f.write_text("\n".join(r for r in ["A|4.5|100||41.001|12.0|Kebab|1|d00001", "B|4.9|900||41.002|12.0|Sushi|1|d00002"]))
+            import io, contextlib
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(main(["triage", str(f), "--origin", "41,12", "--max-min", "20", "--mode", "car", "--dish", "kebab"]), 0)
+            self.assertIn("excluded=1", buf.getvalue())
+            self.assertNotIn("|B|", buf.getvalue())
+
+class LedgerSpecTests(unittest.TestCase):
+    SPEC = """area: Piazza Demo (max 30 min in auto)
+dish: kebab
+mode: car
+max_min: 30
+origin_query: Piazza+Demo
+query: Google Maps: kebab vicino Piazza Demo
+zone: Centro
+limit: demo only
+press: https://example.com/guide (2021)
+place: a | Demo Kebab | Demo Kebab City | Via Uno 1 | 4.7 | 1000 | 2.2 | 7 | read newest 5 1 | blocked 4,6 (20) | prezzo da recensione
+place: b | Far Kebab | Far Kebab City | Via Due 2 | 4.4 | 300 | 10 | 34 | read newest 5 0 | not_checked |
+place: c | Shut Kebab | Shut Kebab City | Via Tre 3 | 4.5 | 700 | ? | closed | not_checked | not_checked | guida 2021
+sample: a | 5 | Il recensore loda la carne succosa.
+"""
+    def build(self):
+        from bacco.__main__ import build_ledger, parse_spec
+        return build_ledger(parse_spec(self.SPEC), now=datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc))
+    def test_spec_builds_a_valid_ledger(self):
+        data = self.build()
+        errors, warnings = audit(data, now=datetime(2026, 11, 30, 12, 5, tzinfo=timezone.utc))
+        self.assertEqual(errors, [])
+        ids = {s["id"] for s in data["sources"]}
+        self.assertTrue({"maps-a", "dir-a", "ta-a", "press-1"} <= ids)
+        self.assertNotIn("dir-c", ids)
+    def test_limits_and_closures_become_exclusions(self):
+        data = self.build()
+        report = render(data, [])
+        excluded = report.split("## Esclusi dai vincoli")[1].split("##")[0]
+        self.assertIn("Far Kebab: outside area", excluded)
+        self.assertIn("Shut Kebab: closed for requested time", excluded)
+        self.assertNotIn("Demo Kebab", excluded)
+    def test_cli_ledger_runs_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            spec, out = Path(d)/"spec.txt", Path(d)/"research.json"
+            spec.write_text(self.SPEC)
+            self.assertEqual(main(["ledger", str(spec), "--out", str(out)]), 0)
+            self.assertEqual(main(["check", str(out)]), 0)
+
+class BacktestTests(unittest.TestCase):
+    def test_backtest_reports_finalist_ranks(self):
+        from bacco.__main__ import backtest
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"c.txt").write_text("\n".join([
+                "Press Pick|4.2|900||41.001|12.0|Kebab|1|e00001",
+                "High Rated|4.9|2000||41.002|12.0|Kebab|1|e00002",
+                "Gone Star|5.0|5000||41.003|12.0|Kebab|1|e00003|closed"]))
+            cases = [{"name": "demo", "candidates": "c.txt", "dish": "kebab", "origin": [41.0, 12.0],
+                      "mode": "car", "max_min": 30, "boost": ["Press"], "expected": ["Press Pick", "High Rated"]}]
+            out = backtest(cases, Path(d))
+        self.assertIn("demo:1,2", out)
+        self.assertIn("BEST:", out)
+
 if __name__=='__main__':unittest.main()
