@@ -1,6 +1,6 @@
 # Evidence ledger (schema version 1)
 
-Use `examples/research-demo.json` as the executable example. Generate a private blank ledger with `python -m bacco init private-research.json`. Fill in `request.when` as a timezone-aware ISO 8601 timestamp before running the other commands.
+Use `examples/research-demo.json` as the executable example. Generate a private blank ledger with `python3 skills/bacco/scripts/bacco init private-research.json`. Fill in `request.when` as a timezone-aware ISO 8601 timestamp before running the other commands.
 
 ## Top level
 

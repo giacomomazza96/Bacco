@@ -14,6 +14,9 @@ Goal: see ≥40 candidates, verify 10, recommend 1 + 2–3 alternatives with sou
 - No browser tool loaded → say so first, offer the screenshot fallback.
 - Tip for the user: start research in a fresh session (`/clear`); long chats re-send context on every call.
 
+## CLI (offline, stdlib only, Python ≥3.10)
+`$BACCO` below = the absolute path of `scripts/bacco` in this skill's base directory: write it out in each command (shell variables do not persist between calls). Run `python3 "$BACCO" <triage|check|report|init> …` from the user's working directory; research files go in `./private/` (create it; keep it out of git).
+
 ## 1. Clarify (one message, only what's missing)
 Origin + max walk/ride, dish, day/time, budget. If skipped, proceed and list it as "non verificato". Use `private/preferences.md` only if it exists and the user wants it.
 
@@ -27,7 +30,7 @@ Origin + max walk/ride, dish, day/time, budget. If skipped, proceed and list it 
 One standard web search for expert rankings of the dish in the city. Open ≤2 articles and extract only headings with the JS snippet in `references/browser-recipes.md`. Note the year: old rankings are leads.
 
 ## 4. Offline triage (0 tokens of browsing)
-`python3 -m bacco triage private/candidates-….txt --origin LAT,LNG --max-min N --boost "<press names>" --exclude "Pizza,Sushi,Gastronomi,Bistrò,Pesce"` (adapt exclusions to the dish). Take the top 10: press-cited first, then the best adjusted ratings; treat `mass` as "popular, prove it".
+`python3 "$BACCO" triage private/candidates-….txt --origin LAT,LNG --max-min N --boost "<press names>" --exclude "Pizza,Sushi,Gastronomi,Bistrò,Pesce"` (adapt exclusions to the dish). Take the top 10: press-cited first, then the best adjusted ratings; treat `mass` as "popular, prove it".
 
 ## 5. Verify 10 — dish-filtered reviews
 - Deep (5): `await B.go('<name> <address>'); await B.rev('<dish>','recenti')`; then `B.rev('<dish>','bassa')` only if the `recenti` span is shorter than ~1 year (otherwise all dish reviews are already loaded). Read: avg, ★ split, keyword counts (leads, not findings), excerpts, local vs translated tone.
@@ -38,10 +41,10 @@ One standard web search for expert rankings of the dish in the city. Open ≤2 a
 - Price only from an official dated menu, for the winner.
 
 ## 6. Decide
-Expert evidence for THIS dish (recency matters) > consistency of recent dish reviews (complaint patterns, local reviewers) > cross-platform agreement (Maps vs Tripadvisor gaps are warnings) > distance > price. No numeric scores unless evidence is strong for all six criteria in `docs/method.md`.
+Expert evidence for THIS dish (recency matters) > consistency of recent dish reviews (complaint patterns, local reviewers) > cross-platform agreement (Maps vs Tripadvisor gaps are warnings) > distance > price. No numeric scores unless evidence is strong for all six criteria (food quality 30, review evidence 20, value 20, preference fit 15, character 10, logistics 5).
 
 ## 7. Ledger + check (quiet)
-Compact ledger for the final 5 only (`references/ledger-min.md`): `private/research-<topic>-<date>.json`, `python3 -m bacco check`, then `report --out private/report-….md`. Record queries run and how many candidates were seen.
+Compact ledger for the final 5 only (`references/ledger-min.md`): `private/research-<topic>-<date>.json`, `python3 "$BACCO" check <file>`, then `python3 "$BACCO" report <file> --out private/report-….md`. Record queries run and how many candidates were seen.
 
 ## 8. Answer (compact)
 1. **La scelta**: name, walk (Maps link), 3–4 evidence bullets with links, main downside.

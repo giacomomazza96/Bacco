@@ -1,4 +1,4 @@
-# Minimal ledger (full spec: docs/data-format.md)
+# Minimal ledger (full spec: docs/data-format.md in the BACCO repo)
 
 ```json
 {

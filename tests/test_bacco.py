@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import tempfile
+import sys
 import unittest
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'skills/bacco/scripts'))
 from bacco.__main__ import audit, discovery_plan, eligibility, main, render, score
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,7 +163,7 @@ class ReviewCoverageTests(unittest.TestCase):
 
 class SkillBudgetTests(unittest.TestCase):
     """The lean skill must stay small, valid and self-consistent."""
-    SKILL = ROOT/'.claude/skills/bacco/SKILL.md'
+    SKILL = ROOT/'skills/bacco/SKILL.md'
     def test_frontmatter(self):
         text = self.SKILL.read_text()
         self.assertTrue(text.startswith('---\nname: bacco\ndescription: '))
@@ -169,16 +171,25 @@ class SkillBudgetTests(unittest.TestCase):
     def test_token_budget(self):
         # ~4 chars per token: keep the always-loaded part under ~1.5k tokens.
         self.assertLess(len(self.SKILL.read_text()), 6000)
-        for ref in (ROOT/'.claude/skills/bacco/references').glob('*.md'):
+        for ref in (ROOT/'skills/bacco/references').glob('*.md'):
             self.assertLess(len(ref.read_text()), 6000, ref.name)
         # injected once per research: keep the helper under ~2k tokens
-        self.assertLess(len((ROOT/'.claude/skills/bacco/scripts/bacco.js').read_text()), 8000)
+        self.assertLess(len((ROOT/'skills/bacco/scripts/bacco.js').read_text()), 8000)
     def test_referenced_files_exist(self):
         import re
         text = self.SKILL.read_text()
         for rel in re.findall(r'`((?:references|scripts)/[\w.-]+)`', text):
             self.assertTrue((self.SKILL.parent/rel).exists(), rel)
-        self.assertTrue((ROOT/'docs/method.md').exists())
+    def test_plugin_manifest(self):
+        manifest = json.loads((ROOT/'.claude-plugin/plugin.json').read_text())
+        self.assertEqual(manifest['name'], 'bacco')
+        self.assertTrue((self.SKILL.parent/'scripts/bacco/__main__.py').exists())
+    def test_skill_cli_runs_as_script(self):
+        import subprocess
+        cli = self.SKILL.parent/'scripts/bacco'
+        out = subprocess.run([sys.executable, str(cli), 'check', str(ROOT/'examples/research-demo.json')],
+                             capture_output=True, text=True, cwd=tempfile.gettempdir())
+        self.assertEqual(out.returncode, 0, out.stderr)
     def test_zero_cost_and_read_only_rules_present(self):
         text = self.SKILL.read_text()
         for phrase in ('100% free', 'Read-only', 'never book', 'Unknown stays unknown'):

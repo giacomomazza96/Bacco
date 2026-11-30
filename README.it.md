@@ -17,15 +17,20 @@ BACCO traduce un metodo personale di ricerca gastronomica in un flusso riutilizz
 Dalla cartella del progetto, con Python 3.10 o successivo:
 
 ```sh
-python3 -m bacco check examples/research-demo.json
-python3 -m bacco plan examples/research-demo.json
-python3 -m bacco report examples/research-demo.json
+python3 skills/bacco/scripts/bacco check examples/research-demo.json
+python3 skills/bacco/scripts/bacco plan examples/research-demo.json
+python3 skills/bacco/scripts/bacco report examples/research-demo.json
 python3 -m unittest discover -s tests -v
 ```
 
 I locali nell’esempio non esistono: il report è marcato DEMO. Non usarlo per una cena reale.
 
-Per usarlo in Claude Code apri questa cartella e chiedi, ad esempio: *"la carbonara più buona a max 45 minuti a piedi da piazza X"*. Si attiva la skill leggera `bacco` ([.claude/skills/bacco/SKILL.md](.claude/skills/bacco/SKILL.md)), oppure la richiami con `/bacco`: vede almeno 40 locali su Maps con estrazione compatta, li ordina offline con `python3 -m bacco triage` (tempo a piedi stimato, voti corretti per numero di recensioni, citazioni della stampa) e verifica i 10 migliori con le recensioni filtrate per piatto. Obiettivo: circa 30k token per ricerca. `CLAUDE.md` rimanda alla skill; `AGENTS.md` resta per altri agenti e per lo sviluppo. Tieni preferenze personali, esperienze e ricerche in file privati esclusi dalla pubblicazione. Non caricare dati riservati per provare il progetto.
+Il repository è un plugin per Claude: `.claude-plugin/plugin.json` più la skill `bacco` in [skills/bacco/](skills/bacco/SKILL.md), che contiene anche il proprio programma offline (`skills/bacco/scripts/bacco`, Python 3.10+, solo libreria standard).
+
+- **App Claude (Personalizza → Plugin → carica):** scarica lo zip della release oppure crealo con `git archive --format=zip -o bacco-plugin.zip HEAD`. Il "Download ZIP" di GitHub mette tutto dentro una cartella `Bacco-main/`: se il caricamento lo rifiuta, usa lo zip di `git archive`, che ha `.claude-plugin/` al primo livello.
+- **Claude Code:** `claude --plugin-dir /percorso/di/Bacco`, oppure apri questa cartella e chiedi di seguire `skills/bacco/SKILL.md`.
+
+Poi chiedi, ad esempio: *"la carbonara più buona a max 45 minuti a piedi da piazza X"*, oppure usa `/bacco`. La skill vede almeno 40 locali su Maps con estrazione compatta, li ordina offline con il comando `triage` (tempo a piedi stimato, voti corretti per numero di recensioni, citazioni della stampa) e verifica i 10 migliori con le recensioni filtrate per piatto. Obiettivo: circa 30k token per ricerca. Le ricerche finiscono in `private/` nella cartella di lavoro. `AGENTS.md` resta per altri agenti e per lo sviluppo. Tieni preferenze personali, esperienze e ricerche in file privati esclusi dalla pubblicazione. Non caricare dati riservati per provare il progetto.
 
 L’agente deve indicare le fonti effettivamente consultate, leggere i menu quando accessibili, distinguere orari pubblicati e apertura confermata, non inventare recensioni o disponibilità e motivare i confronti. Un controllo automatico riuscito verifica la coerenza del registro, non l’attendibilità reale dei siti.
 

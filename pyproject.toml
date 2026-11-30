@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bacco-restaurant-scout"
-version = "0.1.0"
+version = "0.2.0"
 description = "Evidence-first restaurant research workflow and local audit tools for AI assistants"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,4 +15,5 @@ keywords = ["restaurants", "research", "evidence", "agents"]
 bacco = "bacco.__main__:main"
 
 [tool.setuptools.packages.find]
+where = ["skills/bacco/scripts"]
 include = ["bacco*"]
