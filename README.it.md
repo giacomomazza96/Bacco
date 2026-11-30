@@ -1,20 +1,36 @@
 # BACCO — Ricerca ristoranti con fonti verificabili
 
-BACCO traduce un metodo personale di ricerca gastronomica in un flusso riutilizzabile: esplorare la zona, verificare le informazioni e soltanto dopo confrontare le alternative.
+[![test](https://github.com/giacomomazza96/Bacco/actions/workflows/test.yml/badge.svg)](https://github.com/giacomomazza96/Bacco/actions/workflows/test.yml) · [English](README.md)
 
-## Cosa funziona adesso
+**Prima esplora. Poi verifica. Solo alla fine consiglia.**
 
-- Istruzioni per Claude Code e altri agenti con strumenti web autorizzati.
-- Un programma Python locale per preparare ricerche, controllare il registro delle fonti e generare un confronto.
-- Gestione esplicita di dati mancanti, accesso Maps diretto o indiretto, vincoli e punteggi soggettivi.
-- Ricerca 100% gratuita tramite browser in sola lettura: Google Maps come fonte principale, TheFork e Tripadvisor come controlli incrociati, con copertura delle recensioni registrata e verificata dal CLI ([protocollo](docs/browser-research.md)).
-- Un esempio completamente fittizio e test automatici.
+Un plugin per Claude che risponde a domande come *"la carbonara più buona a max 45 minuti a piedi da piazza X"* come farebbe un ricercatore gastronomico scrupoloso: guarda almeno 40 locali su Google Maps, li ordina offline, legge le recensioni sul piatto dei 10 migliori, controlla stampa specializzata e Tripadvisor/TheFork e consiglia un locale più 2–3 alternative, con fonti e lacune dichiarate. Strumenti 100% gratuiti, circa 30k token per ricerca.
 
-**Il programma non cerca online da solo.** La lettura di Maps, TheFork e Tripadvisor la fa l'agente con il browser dell'utente (ad esempio Claude in Chrome), senza API a pagamento. Non sono integrati API di Google Maps, scraping automatico, prenotazioni, modelli AI, calendari, automazioni sulla VPS o apprendimento automatico. Le funzioni di ricerca richiedono un agente con strumenti separati, oppure dati raccolti da una persona. Non occorre acquistare API per provare l’esempio.
+## Installazione
 
-## Prova rapida
+**Claude Code (marketplace):**
 
-Dalla cartella del progetto, con Python 3.10 o successivo:
+```
+/plugin marketplace add giacomomazza96/Bacco
+/plugin install bacco@bacco
+```
+
+**App Claude (Personalizza → Plugin → carica):** scarica `bacco-plugin.zip` dall'[ultima release](https://github.com/giacomomazza96/Bacco/releases/latest) e caricalo. Non usare il "Download ZIP" di GitHub: mette tutto dentro una cartella `Bacco-main/` e il caricamento lo rifiuta.
+
+**Da una copia locale:** `claude --plugin-dir /percorso/di/Bacco`.
+
+Poi chiedi un piatto e un luogo, oppure usa `/bacco`. Per leggere Google Maps direttamente serve uno strumento browser (Claude in Chrome o il browser integrato dell'app desktop); senza, BACCO usa i tuoi screenshot e la ricerca standard. Le ricerche finiscono in `private/` nella cartella di lavoro.
+
+## Come funziona
+
+1. **Esplorazione ampia**: 3–4 ricerche su Maps con estrazione compatta ([scripts/bacco.js](skills/bacco/scripts/bacco.js)) fino ad almeno 40 locali nel raggio.
+2. **Triage offline**: il programma incluso ordina i locali per tempo a piedi stimato e voto corretto per numero di recensioni, premiando quelli citati dalla stampa.
+3. **Verifica mirata**: recensioni recenti e più negative sul piatto per i primi 10, tempo a piedi e Tripadvisor per gli ultimi 3, prezzo dal menu ufficiale per il vincitore.
+4. **Controllo del registro**: ogni dato cita una fonte; il programma rifiuta voti senza fonte, disponibilità inventate e punteggi non motivati prima del report.
+
+Sempre in sola lettura: non prenota, non fa login, non accetta cookie e non pubblica nulla.
+
+## Prova rapida del programma — Python 3.10+, nessuna dipendenza
 
 ```sh
 python3 skills/bacco/scripts/bacco check examples/research-demo.json
@@ -25,17 +41,8 @@ python3 -m unittest discover -s tests -v
 
 I locali nell’esempio non esistono: il report è marcato DEMO. Non usarlo per una cena reale.
 
-Il repository è un plugin per Claude: `.claude-plugin/plugin.json` più la skill `bacco` in [skills/bacco/](skills/bacco/SKILL.md), che contiene anche il proprio programma offline (`skills/bacco/scripts/bacco`, Python 3.10+, solo libreria standard).
-
-- **App Claude (Personalizza → Plugin → carica):** scarica lo zip della release oppure crealo con `git archive --format=zip -o bacco-plugin.zip HEAD`. Il "Download ZIP" di GitHub mette tutto dentro una cartella `Bacco-main/`: se il caricamento lo rifiuta, usa lo zip di `git archive`, che ha `.claude-plugin/` al primo livello.
-- **Claude Code:** `claude --plugin-dir /percorso/di/Bacco`, oppure apri questa cartella e chiedi di seguire `skills/bacco/SKILL.md`.
-
-Poi chiedi, ad esempio: *"la carbonara più buona a max 45 minuti a piedi da piazza X"*, oppure usa `/bacco`. La skill vede almeno 40 locali su Maps con estrazione compatta, li ordina offline con il comando `triage` (tempo a piedi stimato, voti corretti per numero di recensioni, citazioni della stampa) e verifica i 10 migliori con le recensioni filtrate per piatto. Obiettivo: circa 30k token per ricerca. Le ricerche finiscono in `private/` nella cartella di lavoro. `AGENTS.md` resta per altri agenti e per lo sviluppo. Tieni preferenze personali, esperienze e ricerche in file privati esclusi dalla pubblicazione. Non caricare dati riservati per provare il progetto.
-
-L’agente deve indicare le fonti effettivamente consultate, leggere i menu quando accessibili, distinguere orari pubblicati e apertura confermata, non inventare recensioni o disponibilità e motivare i confronti. Un controllo automatico riuscito verifica la coerenza del registro, non l’attendibilità reale dei siti.
-
 ## Stato del progetto
 
-Prototipo iniziale (v0.1), appena pubblicato. Nessun impatto, numero di utenti o utilizzo da terzi è dichiarato. La candidatura a programmi per progetti open source è distinta dallo sviluppo e va valutata con informazioni reali.
+Prototipo iniziale (v0.2), non valutato in modo indipendente. Il programma non fa chiamate di rete: la navigazione la fanno gli strumenti dell'agente. Non sono integrati API di Google Maps, prenotazioni, modelli AI o apprendimento automatico. Nessun impatto o numero di utenti è dichiarato. Tieni preferenze, esperienze e ricerche in file privati esclusi dalla pubblicazione.
 
-Per il formato dei dati: [docs/data-format.md](docs/data-format.md). Per il metodo: [docs/method.md](docs/method.md).
+Per il formato dei dati: [docs/data-format.md](docs/data-format.md). Per il metodo: [docs/method.md](docs/method.md). Per altri agenti: [AGENTS.md](AGENTS.md).

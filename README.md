@@ -1,16 +1,36 @@
 # BACCO — Restaurant Scout
 
+[![test](https://github.com/giacomomazza96/Bacco/actions/workflows/test.yml/badge.svg)](https://github.com/giacomomazza96/Bacco/actions/workflows/test.yml) · [Italiano](README.it.md)
+
 **Discover first. Verify next. Recommend last.**
 
-An early open-source workflow for evidence-first restaurant research, with a working Python CLI that proposes discovery queries, audits a source ledger and generates transparent comparison reports.
+A Claude plugin that answers questions like *"the best carbonara within a 45-minute walk of X"* the way a careful food researcher would: it looks at 40+ places on Google Maps, ranks them offline, reads the dish-specific reviews of the top 10, cross-checks expert press and Tripadvisor/TheFork, and recommends one place plus 2–3 alternatives — with sources and honest gaps. 100% free tools, ~30k tokens per research.
 
-**Status: early prototype (v0.1), newly published, not independently evaluated.** It does not search the web itself. No live restaurant database, Google Maps integration, booking service, LLM connection or automatic learning is bundled. See [scope and limitations](docs/method.md).
+## Install
 
-[Italiano](README.it.md) · [Agent instructions](AGENTS.md) · [Data format](docs/data-format.md)
+**Claude Code (marketplace):**
 
-## Quick start — Python 3.10+, no runtime dependencies
+```
+/plugin marketplace add giacomomazza96/Bacco
+/plugin install bacco@bacco
+```
 
-From this directory, run:
+**Claude app (Customize → Plugins → upload):** download `bacco-plugin.zip` from the [latest release](https://github.com/giacomomazza96/Bacco/releases/latest) and upload it. Do not use GitHub's "Download ZIP": it nests everything in a `Bacco-main/` folder and the upload rejects it.
+
+**From a clone:** `claude --plugin-dir /path/to/Bacco`.
+
+Then ask for a dish and a place, or run `/bacco`. Direct Google Maps reading needs a browser tool (Claude in Chrome or the desktop app's built-in browser); without one, BACCO falls back to your screenshots and standard search. Research files go in `private/` under your working directory.
+
+## How it works
+
+1. **Wide discovery** — 3–4 Maps searches with compact in-page extraction ([scripts/bacco.js](skills/bacco/scripts/bacco.js)) until ≥40 places in range.
+2. **Offline triage** — the bundled CLI ranks rows by estimated walk time and review-count-adjusted rating, boosting press-cited places.
+3. **Narrow verification** — dish-filtered recent and lowest-rated reviews for the top 10, walking time and Tripadvisor for the final 3, official menu price for the winner.
+4. **Ledger check** — every fact cites a source; the CLI rejects unsourced ratings, invented availability and unsupported scores before the report.
+
+Read-only throughout: it never books, logs in, accepts cookies or posts.
+
+## CLI quick start — Python 3.10+, no dependencies
 
 ```sh
 python3 skills/bacco/scripts/bacco check examples/research-demo.json
@@ -19,18 +39,9 @@ python3 skills/bacco/scripts/bacco report examples/research-demo.json
 python3 -m unittest discover -s tests -v
 ```
 
-All example restaurants, evidence and URLs are fictional, clearly labeled DEMO. No network calls or paid services are involved.
+All example restaurants, evidence and URLs are fictional and labeled DEMO. Optionally `pip install -e .` for a `bacco` command.
 
-To keep the module available outside its directory, optionally install it in your own virtual environment with `pip install -e .`. This optional packaging step may download build tooling; it is not necessary for the commands above.
-
-## Use with Claude (plugin)
-
-The repository is a Claude plugin: `.claude-plugin/plugin.json` plus the `bacco` skill in [skills/bacco/](skills/bacco/SKILL.md), which bundles its own offline CLI (`skills/bacco/scripts/bacco`, Python 3.10+, standard library only).
-
-- **Claude app (Customize → Plugins → upload):** download the release zip, or build it with `git archive --format=zip -o bacco-plugin.zip HEAD`. GitHub's "Download ZIP" wraps everything in a `Bacco-main/` folder; if the upload rejects it, use the `git archive` zip, which has `.claude-plugin/` at the top level.
-- **Claude Code:** `claude --plugin-dir /path/to/Bacco`, or open this folder and ask Claude to follow `skills/bacco/SKILL.md`.
-
-Then ask, e.g. *"best carbonara within a 45-minute walk of X"*, or run `/bacco`. The skill sees 40+ places on Maps through compact in-page extraction, ranks them offline with its `triage` command (walk-time range, review-count shrinkage, press citations), then verifies the top 10 with dish-filtered reviews. Target: ~30k tokens per research. Requires a browser tool such as Claude in Chrome for direct Maps access; otherwise it falls back to screenshots and standard search. Research files go in `private/` under your working directory.
+**Status: early prototype (v0.2), not independently evaluated.** The CLI itself makes no network calls; browsing is done by the agent's own tools. No Google Maps API, booking service, LLM connection or automatic learning is bundled. See [scope and limitations](docs/method.md) · [Agent instructions](AGENTS.md) · [Data format](docs/data-format.md).
 
 ## Use with any AI agent
 
