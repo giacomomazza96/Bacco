@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "demo": true,
+  "request": {
+    "area": "Example District (fictional)",
+    "cuisines": [
+      "regional cuisine"
+    ],
+    "when": "2026-12-01T20:00:00+01:00",
+    "budget_eur": 35,
+    "radius_km": 3,
+    "microzones": [
+      "Example North",
+      "Example South"
+    ],
+    "search_terms": [
+      "regional cuisine",
+      "traditional trattoria"
+    ],
+    "required_feature": null
+  },
+  "discovery": {
+    "queries_run": [],
+    "microzones_checked": [],
+    "limitations": [
+      "Synthetic offline fixture, not actual web research."
+    ]
+  },
+  "sources": [
+    {
+      "id": "demo-official",
+      "url": "https://example.org/fictional-bistro",
+      "kind": "official",
+      "access": "direct",
+      "checked_at": "2026-11-30T10:00:00+01:00",
+      "method": "fetch"
+    },
+    {
+      "id": "demo-maps",
+      "url": "https://example.org/fictional-maps",
+      "kind": "google_maps",
+      "access": "indirect",
+      "checked_at": "2026-11-30T10:00:00+01:00",
+      "method": "web_search"
+    },
+    {
+      "id": "demo-maps-browser",
+      "url": "https://example.org/fictional-maps-place-a",
+      "kind": "google_maps",
+      "access": "direct",
+      "method": "browser",
+      "checked_at": "2026-11-29T18:20:00+01:00"
+    },
+    {
+      "id": "demo-thefork",
+      "url": "https://example.org/fictional-thefork-a",
+      "kind": "review_platform",
+      "access": "direct",
+      "method": "browser",
+      "checked_at": "2026-11-29T18:35:00+01:00"
+    },
+    {
+      "id": "demo-tripadvisor-search",
+      "url": "https://example.org/fictional-tripadvisor-search",
+      "kind": "review_platform",
+      "access": "indirect",
+      "method": "web_search",
+      "checked_at": "2026-11-29T18:40:00+01:00"
+    }
+  ],
+  "restaurants": [
+    {
+      "id": "demo-a",
+      "name": "Fictional Bistro A",
+      "google_rating": 4.4,
+      "review_count": 120,
+      "price_eur": 30,
+      "opening_status": "published_open",
+      "opening_for": "2026-12-01T20:00:00+01:00",
+      "address": "Example Street 1 (fictional)",
+      "area_match": true,
+      "cuisine_match": true,
+      "maps_access": "direct",
+      "table_availability": null,
+      "promotion": null,
+      "notes": "Synthetic example. No actual research has been performed.",
+      "evidence": {
+        "price_eur": [
+          "demo-official"
+        ],
+        "opening_status": [
+          "demo-official"
+        ],
+        "address": [
+          "demo-official"
+        ],
+        "area_match": [
+          "demo-official"
+        ],
+        "cuisine_match": [
+          "demo-official"
+        ],
+        "google_rating": [
+          "demo-maps-browser"
+        ],
+        "review_count": [
+          "demo-maps-browser"
+        ],
+        "maps_access": [
+          "demo-maps-browser"
+        ]
+      },
+      "scores": {
+        "quality": {
+          "value": 7,
+          "reason": "Fictional subjective assessment for demonstrating the format, not a real restaurant evaluation.",
+          "sources": [
+            "demo-official"
+          ]
+        },
+        "reviews": {
+          "value": 6,
+          "reason": "Fictional subjective assessment for demonstrating the format, not a real restaurant evaluation.",
+          "sources": [
+            "demo-maps-browser",
+            "demo-thefork"
+          ]
+        },
+        "value": {
+          "value": 8,
+          "reason": "Fictional subjective assessment for demonstrating the format, not a real restaurant evaluation.",
+          "sources": [
+            "demo-official"
+          ]
+        },
+        "fit": {
+          "value": 8,
+          "reason": "Fictional subjective assessment for demonstrating the format, not a real restaurant evaluation.",
+          "sources": [
+            "demo-official"
+          ]
+        },
+        "character": {
+          "value": 7,
+          "reason": "Fictional subjective assessment for demonstrating the format, not a real restaurant evaluation.",
+          "sources": [
+            "demo-official"
+          ]
+        },
+        "logistics": {
+          "value": 7,
+          "reason": "Fictional subjective assessment for demonstrating the format, not a real restaurant evaluation.",
+          "sources": [
+            "demo-official"
+          ]
+        }
+      },
+      "maps_place_id": "demo-place-a",
+      "review_coverage": {
+        "google_maps": {
+          "status": "read",
+          "sort": "mixed",
+          "read_count": 20,
+          "negative_read": 4,
+          "oldest_date": "2026-08-02",
+          "newest_date": "2026-11-27",
+          "sources": [
+            "demo-maps-browser"
+          ]
+        },
+        "thefork": {
+          "status": "read",
+          "rating": 9.0,
+          "review_count": 85,
+          "sort": "newest",
+          "read_count": 10,
+          "negative_read": 1,
+          "oldest_date": "2026-09-10",
+          "newest_date": "2026-11-22",
+          "sources": [
+            "demo-thefork"
+          ]
+        },
+        "tripadvisor": {
+          "status": "blocked",
+          "sources": [
+            "demo-tripadvisor-search"
+          ],
+          "note": "Fictional: page required a verification step; research stopped."
+        }
+      },
+      "review_samples": [
+        {
+          "platform": "google_maps",
+          "date": "2026-11-27",
+          "rating": 5,
+          "summary": "Fictional paraphrase: reviewer praises a slow-cooked main and friendly service.",
+          "source": "demo-maps-browser"
+        },
+        {
+          "platform": "google_maps",
+          "date": "2026-10-14",
+          "rating": 2,
+          "summary": "Fictional paraphrase: reviewer reports a long wait on a busy Saturday.",
+          "source": "demo-maps-browser"
+        },
+        {
+          "platform": "thefork",
+          "date": "2026-11-22",
+          "rating": 8,
+          "summary": "Fictional paraphrase: reviewer finds portions generous, desserts average.",
+          "source": "demo-thefork"
+        }
+      ]
+    },
+    {
+      "id": "demo-b",
+      "name": "Fictional Candidate B",
+      "maps_access": "unavailable",
+      "scores": {},
+      "evidence": {},
+      "notes": "No verified information; candidate for further research only."
+    },
+    {
+      "id": "demo-c",
+      "name": "Fictional Closed Venue",
+      "opening_status": "closed",
+      "opening_for": "2026-12-01T20:00:00+01:00",
+      "evidence": {
+        "opening_status": [
+          "demo-official"
+        ]
+      },
+      "scores": {}
+    }
+  ]
+}
